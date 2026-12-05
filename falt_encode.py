@@ -16,6 +16,7 @@ import hashlib
 import ipaddress
 import re
 import sys
+from urllib.parse import quote
 
 
 def prompt_domain_name():
@@ -104,6 +105,18 @@ def prompt_port_number():
         return port
 
 
+def prompt_ssl():
+    while True:
+        answer = input("SSL? (y/n): ").strip().lower()
+
+        if answer in ("y", "yes"):
+            return True
+        elif answer in ("n", "no"):
+            return False
+
+        print("Please enter y or n.")
+
+
 def domain_hash(domain_name):
     return hashlib.sha1(domain_name.encode("utf-8")).digest()[:18]
 
@@ -114,7 +127,12 @@ def encode_destination(domain_name, ip_address, port):
     port_bytes = port.to_bytes(2, byteorder="big")
     ip_port_bytes = address_bytes + port_bytes
 
-    mask = domain_hash(domain_name)
+    encoded_domain = quote(
+        domain_name,
+        safe="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+
+    mask = domain_hash(encoded_domain)
     xor_result = bytes(data_byte ^ mask_byte
                        for data_byte, mask_byte in zip(ip_port_bytes, mask))
 
@@ -144,12 +162,14 @@ def main():
     print()
 
     port = prompt_port_number()
+    use_ssl = prompt_ssl()
 
     print()
     print("Encoding destination...")
 
     prefix = encode_destination(domain_name, ip_address, port)
-    falt_link = f"http://FALT/{prefix}.{domain_name}"
+    scheme = "https" if use_ssl else "http"
+    falt_link = f"{scheme}://FALT/{prefix}.{domain_name}"
 
     print()
     print("=" * 40)

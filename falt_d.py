@@ -29,6 +29,8 @@ import re
 import ssl
 import sys
 from urllib.parse import urlsplit
+from urllib.parse import unquote
+import unicodedata
 
 
 LISTEN_HOST = "127.0.0.1"
@@ -91,26 +93,59 @@ def bin_to_ip_port(byte_data: bytes) -> tuple[str, int]:
 
 
 def decode(encoded_string: str) -> tuple[str, int, str]:
-    """Decode '<urlsafe-base64>.<domain>' into IP, port, and domain."""
+    """Decode '<urlsafe-base64>.<percent-encoded-domain>' into IP, port, and domain."""
     try:
-        base64_part, domain_name = encoded_string.split(".", 1)
+        base64_part, encoded_domain = encoded_string.split(".", 1)
     except ValueError as exc:
-        raise ValueError("FALT address must have the form prefix.domain.") from exc
+        raise ValueError(
+            "FALT address must have the form prefix.domain."
+        ) from exc
 
-    if not base64_part or not domain_name:
-        raise ValueError("FALT address is missing its prefix or domain name.")
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", domain_name):
+    if not base64_part or not encoded_domain:
+        raise ValueError(
+            "FALT address is missing its prefix or domain name."
+        )
+
+    # Recover the original Unicode domain for upstream processing.
+    try:
+        domain_name = unquote(
+            encoded_domain,
+            encoding="utf-8",
+            errors="strict",
+        )
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            "FALT domain contains invalid UTF-8 encoding."
+        ) from exc
+
+    if (
+        not domain_name
+        or any(
+            char.isspace() or unicodedata.category(char).startswith("C")
+            for char in domain_name
+        )
+    ):
         raise ValueError("FALT domain contains unsupported characters.")
 
+    domain_for_upstream = encoded_domain.replace("%", "")
     encoded_bytes = base64_to_bin(base64_part)
-    mask = domain_hash(domain_name)
+
+    # IMPORTANT: Hash the percent-encoded domain, not the decoded Unicode.
+    mask = domain_hash(encoded_domain)
 
     if len(encoded_bytes) not in (6, 18):
-        raise ValueError("FALT prefix decoded to an unsupported destination size.")
+        raise ValueError(
+            "FALT prefix decoded to an unsupported destination size."
+        )
 
-    decoded_bytes = xor_bytes(encoded_bytes, mask[:len(encoded_bytes)])
+    decoded_bytes = xor_bytes(
+        encoded_bytes,
+        mask[:len(encoded_bytes)]
+    )
+
     remote_ip, remote_port = bin_to_ip_port(decoded_bytes)
-    return remote_ip, remote_port, domain_name
+
+    return remote_ip, remote_port, domain_name, domain_for_upstream
 
 
 def parse_request_target(target: str) -> tuple[str, str]:
@@ -121,9 +156,23 @@ def parse_request_target(target: str) -> tuple[str, str]:
     if not path_segments:
         raise ValueError("Missing FALT payload in request path.")
 
-    payload = path_segments[0]
+    # Decode percent-encoded UTF-8 characters in the FALT address.
+    try:
+        payload = path_segments[0]
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            "FALT URL contains invalid UTF-8 encoding."
+        ) from exc
+
     if "." not in payload:
         raise ValueError("First path segment is not a FALT payload.")
+
+    # Preserve query strings when forwarding to the destination.
+    clean_path = "/" + "/".join(path_segments[1:])
+    if parsed.query:
+        clean_path += "?" + parsed.query
+
+    return payload, clean_path
 
     # Preserve query strings when forwarding to the destination.
     clean_path = "/" + "/".join(path_segments[1:])
@@ -158,6 +207,7 @@ def build_upstream_headers(
     header_block: bytes,
     clean_path: str,
     clean_domain: str,
+    domain_for_upstream: str,
 ) -> bytes:
     try:
         header_text = header_block.decode("iso-8859-1")
@@ -170,7 +220,7 @@ def build_upstream_headers(
         raise ValueError("Malformed HTTP request line.")
 
     method, _old_target, http_version = request_parts
-    output = [f"{method} {clean_path} {http_version}", f"Host: {clean_domain}"]
+    output = [f"{method} {clean_path} {http_version}", f"Host: {domain_for_upstream}"]
 
     for line in lines[1:]:
         if not line:
@@ -233,7 +283,7 @@ async def handle_falt_request(
 
         _method, request_target, _http_version = request_parts
         payload, clean_path = parse_request_target(request_target)
-        remote_ip, remote_port, clean_domain = decode(payload)
+        remote_ip, remote_port, clean_domain, upstream_domain = decode(payload)
 
         logging.info(
             "FALT request from %s -> %s:%d (Host: %s)",
@@ -249,14 +299,16 @@ async def handle_falt_request(
             remote_ip,
             remote_port,
             ssl=upstream_ssl_context if upstream_tls else None,
-            server_hostname=clean_domain if upstream_tls else None,
+            server_hostname=upstream_domain if upstream_tls else None,
         )
 
         upstream_headers = build_upstream_headers(
             header_block,
             clean_path,
             clean_domain,
+            upstream_domain,
         )
+        logging.info("UPSTREAM HOST HEADER: %s", upstream_domain)
         remote_writer.write(upstream_headers)
         if initial_body:
             remote_writer.write(initial_body)
