@@ -2,7 +2,7 @@
 set -euo pipefail
 
 INSTALL_DIR="/opt/falt"
-REPO_URL="https://github.com"
+REPO_URL="https://github.com/bananas57991/FALT.git"
 CERT_DIR="${INSTALL_DIR}/certs"
 CERT_FILE="${CERT_DIR}/falt.crt"
 KEY_FILE="${CERT_DIR}/falt.key"
