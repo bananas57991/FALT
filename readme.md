@@ -83,7 +83,7 @@ To enable automatic SSL certificate trust injection for **Firefox, Chrome, Brave
 Clone the repository and run one of the automated setup scripts. All files will be deployed to `/opt/falt`:
 
 ```bash
-git clone https://github.com/Tumblefluff/FALT.git
+git clone https://github.com/bananas57991/FALT.git
 cd FALT/scripts
 chmod +x *.sh
 ```
@@ -124,7 +124,7 @@ If you prefer not to use the helper scripts or are running a non-`systemd` Linux
 
 1. **Clone the repository:**
    ```bash
-   sudo git clone https://github.com/Tumblefluff/FALT.git /opt/falt
+   sudo git clone https://github.com/bananas57991/FALT.git /opt/falt
    cd /opt/falt
    ```
 
@@ -234,7 +234,7 @@ If using SSL, change the generated link from http to https.
 
 ## - Notice to Hosts
 
-To use unicode in your host name, simply apply standard percent-encoding and strip the percentage signs.  That is the hostname the FALT daemon will send to the nginx/apache server.
+To use unicode in your host name, simply apply standard percent-encoding and strip the percentage signs.  That is the hostname the FALT daemon will send to the nginx/apache server.  You can use host_helper.py to take any desired domain/hostname (including emojis, Unicode characters, or standard ASCII), generates the exact Host: / server_name string that falt_d.py sends to the backend web server, and outputs ready-to-paste Nginx and Apache virtual host snippets.
 
 ---
 

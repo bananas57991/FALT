@@ -16,7 +16,7 @@ CERT_DIR="${INSTALL_DIR}/certs"
 CERT_FILE="${CERT_DIR}/falt.crt"
 KEY_FILE="${CERT_DIR}/falt.key"
 HOSTS_ENTRY="127.0.0.1   FALT"
-REPO_URL="https://github.com"
+REPO_URL="https://github.com/bananas57991/FALT.git"
 DAEMON_PLIST="/Library/LaunchDaemons/com.falt.daemon.plist"
 REFRESH_PLIST="/Library/LaunchDaemons/com.falt.refresh.plist"
 

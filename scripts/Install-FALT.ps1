@@ -13,7 +13,7 @@ $HostsPath   = "$env:SystemRoot\System32\drivers\etc\hosts"
 $HostsEntry  = "127.0.0.1   FALT"
 $DaemonTask  = "FALT-Daemon"
 $RefreshTask = "FALT-CertRefresh"
-$RepoUrl     = "https://github.com"
+$RepoUrl     = "https://github.com/bananas57991/FALT.git"
 
 # 1. Verify Python 3
 $PythonCmd = Get-Command python -ErrorAction SilentlyContinue
